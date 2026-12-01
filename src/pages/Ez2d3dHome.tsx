@@ -7,9 +7,14 @@ import {
   Crown,
   Grid3x3,
   LogOut,
+  RefreshCw,
   Shield,
   User,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
+import PWAInstallButton from '../components/PWAInstallButton';
+import { CURRENT_RELEASE, formatVersionBadge } from '../lib/appVersion';
 import { useLang } from '../i18n';
 import { useSaas } from '../saas/SaasContext';
 import { getLicenseConditionSummary } from '../saas/saasLogic';
@@ -17,7 +22,16 @@ import type { LicenseBadgeTone } from '../saas/saasLogic';
 
 export default function Ez2d3dHome() {
   const { lang, setLang } = useLang();
-  const { session, remainingMs, setRoute, logout } = useSaas();
+  const {
+    session,
+    isOnline,
+    remainingMs,
+    setRoute,
+    logout,
+    checkingUpdate,
+    updateCheckMessage,
+    checkForUpdates,
+  } = useSaas();
 
   if (!session) return null;
 
@@ -84,12 +98,18 @@ export default function Ez2d3dHome() {
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-xs font-black tracking-tight text-white">
               EZ
             </div>
-            <span className="text-base font-extrabold tracking-tight text-white whitespace-nowrap">
-              EZ2D3D Home
-            </span>
+            <div className="flex flex-col leading-tight">
+              <span className="text-base font-extrabold tracking-tight text-white whitespace-nowrap">
+                EZ2D3D Home
+              </span>
+              <span className="font-mono text-[10.5px] font-bold text-indigo-300 whitespace-nowrap">
+                {formatVersionBadge(CURRENT_RELEASE)}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
             <div
               className="inline-flex h-8 items-center rounded-lg border border-slate-700 bg-slate-800 p-0.5"
               role="group"
@@ -292,6 +312,76 @@ export default function Ez2d3dHome() {
                 />
               </div>
             </button>
+          </div>
+        </section>
+
+        {/* Version, Build, Connectivity & Update Strip */}
+        <section
+          aria-label="Software Version and Connectivity"
+          className="mt-auto rounded-xl border border-slate-800 bg-[#0f172a]/85 px-4 py-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span
+                data-testid="home-version-badge"
+                className="font-mono font-bold text-slate-200"
+              >
+                {formatVersionBadge(CURRENT_RELEASE)}
+              </span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              {isOnline ? (
+                <span
+                  data-testid="home-connection-status"
+                  className="inline-flex items-center gap-1.5 font-semibold text-emerald-300"
+                >
+                  <Wifi className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{lang === 'my' ? 'Online ချိတ်ဆက်ထားသည်' : 'Online'}</span>
+                </span>
+              ) : (
+                <span
+                  data-testid="home-connection-status"
+                  className="inline-flex items-center gap-1.5 font-semibold text-amber-300"
+                >
+                  <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {lang === 'my'
+                      ? 'Offline မုဒ် — လိုင်စင်သက်တမ်းရှိသဖြင့် 2D / 3D ဆက်သုံးနိုင်သည်'
+                      : 'Offline Mode — Licensed 2D / 3D access active'}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {updateCheckMessage && (
+                <span className="text-[11.5px] font-medium text-slate-300" data-testid="home-update-msg">
+                  {updateCheckMessage}
+                </span>
+              )}
+              {isOnline && (
+                <button
+                  type="button"
+                  disabled={checkingUpdate}
+                  onClick={() => void checkForUpdates(true)}
+                  data-testid="home-check-update-btn"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 text-xs font-bold text-slate-200 hover:border-indigo-500/60 hover:bg-slate-700 hover:text-white disabled:opacity-50 transition-colors whitespace-nowrap"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 shrink-0 ${checkingUpdate ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {checkingUpdate
+                      ? lang === 'my'
+                        ? 'စစ်ဆေးနေသည်...'
+                        : 'Checking...'
+                      : lang === 'my'
+                        ? 'Update စစ်မည်'
+                        : 'Check Update'}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         </section>
       </main>

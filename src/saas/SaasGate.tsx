@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, Megaphone, ShieldAlert, X } from 'lucide-react';
+import { LogOut, Megaphone, ShieldAlert, WifiOff, X } from 'lucide-react';
+import { useLang } from '../i18n';
+import UpdatePromptModal from '../components/UpdatePromptModal';
 import { useSaas } from './SaasContext';
 import { formatDateTime } from './saasLogic';
 import AdminDashboard from './components/AdminDashboard';
@@ -12,37 +14,55 @@ import Ez2d3dHome from '../pages/Ez2d3dHome';
 import ThreeDWorkspace from '../pages/ThreeDWorkspace';
 
 export default function SaasGate({ children }: { children: React.ReactNode }) {
+  const { lang } = useLang();
   const {
     loading,
+    isOnline,
     session,
+    remainingMs,
     route,
     announcements,
     supportContacts,
     deviceLockedInfo,
     clearDeviceLocked,
+    offlineLogoutBlocked,
+    clearOfflineLogoutBlocked,
+    updateRelease,
+    dismissUpdatePrompt,
+    applyUpdateNow,
     logout,
   } = useSaas();
 
   const [dismissedAnnIds, setDismissedAnnIds] = useState<string[]>([]);
 
   useEffect(() => {
-    if (!deviceLockedInfo) return;
+    if (!deviceLockedInfo && !offlineLogoutBlocked) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') clearDeviceLocked();
+      if (e.key === 'Escape') {
+        if (offlineLogoutBlocked) clearOfflineLogoutBlocked();
+        else if (deviceLockedInfo) clearDeviceLocked();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [deviceLockedInfo, clearDeviceLocked]);
+  }, [deviceLockedInfo, offlineLogoutBlocked, clearDeviceLocked, clearOfflineLogoutBlocked]);
 
   if (loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#0b1220] text-sm font-semibold text-slate-300">
-        Verifying session &amp; license…
+        {lang === 'my' ? 'လိုင်စင်နှင့် အကောင့် စစ်ဆေးနေသည်…' : 'Verifying session & license…'}
       </div>
     );
   }
 
   const activeAnnouncement = announcements.find((a) => !dismissedAnnIds.includes(a.id));
+
+  const effectiveHasValidLicense = Boolean(
+    session &&
+      (session.role === 'admin' ||
+        session.isLifetime ||
+        (session.hasValidLicense && remainingMs > 0)),
+  );
 
   const renderMainContent = () => {
     if (!session) {
@@ -89,7 +109,7 @@ export default function SaasGate({ children }: { children: React.ReactNode }) {
       return <UserProfileView />;
     }
 
-    if (!session.hasValidLicense && session.role !== 'admin') {
+    if (!effectiveHasValidLicense && session.role !== 'admin') {
       return <UpgradePaywallView isHardPaywall={true} />;
     }
 
@@ -111,7 +131,7 @@ export default function SaasGate({ children }: { children: React.ReactNode }) {
   const isShowingApp = Boolean(
     session &&
       session.licenseStatus !== 'suspended' &&
-      (session.hasValidLicense || session.role === 'admin') &&
+      effectiveHasValidLicense &&
       route === 'app',
   );
 
@@ -159,6 +179,84 @@ export default function SaasGate({ children }: { children: React.ReactNode }) {
 
       <div className="flex flex-1 min-h-0 flex-col">{renderMainContent()}</div>
 
+      {/* Subtle Offline Mode Pill when operating offline inside 2D / 3D workspaces */}
+      {session && !isOnline && route !== 'home' && (
+        <div
+          data-testid="offline-mode-indicator"
+          className="no-print fixed bottom-3 left-3 z-40 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-slate-900/95 px-3 py-1.5 text-xs font-bold text-amber-200 shadow-lg"
+        >
+          <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+          <span>
+            {lang === 'my'
+              ? 'Offline မုဒ် — စာရင်းများ ဆက်လက်အသုံးပြုနိုင်သည်'
+              : 'Offline Mode — Working with local license & data'}
+          </span>
+        </div>
+      )}
+
+      {/* Automatic Update Available Prompt Modal (Myanmar Changelog + Version/Build) */}
+      <UpdatePromptModal
+        remoteRelease={updateRelease}
+        onUpdateNow={applyUpdateNow}
+        onDismiss={dismissUpdatePrompt}
+      />
+
+      {/* Offline Logout Protection Modal (Internet needed to release server device lock) */}
+      {offlineLogoutBlocked && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="offline-logout-title"
+          data-testid="offline-logout-modal"
+          className="fixed inset-0 z-[65] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-amber-500/40 bg-[#111b2e] p-6 text-slate-100 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300">
+                  <WifiOff className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2 id="offline-logout-title" className="text-base font-extrabold text-white">
+                    {lang === 'my' ? 'အကောင့်ထွက်ရန် အင်တာနက် လိုအပ်ပါသည်' : 'Internet Required to Sign Out'}
+                  </h2>
+                  <p className="text-xs font-semibold text-amber-300">Single-Device Server Sync</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close offline logout dialog"
+                onClick={clearOfflineLogoutBlocked}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs leading-relaxed text-slate-300">
+              <p>
+                အကောင့်ထွက် (Logout) လုပ်သည့်အခါ Auth Server တွင် မှတ်သားထားသော ဤစက်၏ Device Lock ကို
+                ဖြုတ်ပေးရန် အင်တာနက် ချိတ်ဆက်မှု လိုအပ်ပါသည်။
+              </p>
+              <p className="text-slate-400">
+                အင်တာနက် ပြန်လည်ချိတ်ဆက်ပြီးမှ Logout လုပ်ပေးပါက အခြားစက်တွင် ချက်ချင်းပြန်ဝင် အသုံးပြုနိုင်ပါမည်။
+              </p>
+            </div>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={clearOfflineLogoutBlocked}
+                data-testid="offline-logout-ok-btn"
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500 transition-colors"
+              >
+                {lang === 'my' ? 'နားလည်ပါပြီ' : 'Got It'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Global Device Locked Modal when simulated while already signed in */}
       {session && deviceLockedInfo && (
         <div
@@ -175,9 +273,9 @@ export default function SaasGate({ children }: { children: React.ReactNode }) {
                 </div>
                 <div>
                   <h2 id="global-device-locked-title" className="text-lg font-extrabold text-white">
-                    Device B Login Blocked (DEVICE_LOCKED)
+                    {lang === 'my' ? 'အရင်စက်တွင် အကောင့်ဝင်ထားပြီးဖြစ်သည်' : 'Account Active on Another Device'}
                   </h2>
-                  <p className="text-xs text-rose-300 font-semibold">Strict Single-Device Protection Active</p>
+                  <p className="text-xs text-rose-300 font-semibold">DEVICE_LOCKED · Single-Device Protection</p>
                 </div>
               </div>
               <button
@@ -192,11 +290,15 @@ export default function SaasGate({ children }: { children: React.ReactNode }) {
 
             <div className="mt-4 rounded-xl border border-slate-700/80 bg-slate-900/90 p-4 space-y-2 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">Previous Active Device</span>
+                <span className="text-slate-400">
+                  {lang === 'my' ? 'အရင်ဝင်ထားသောစက်' : 'Previous Active Device'}
+                </span>
                 <span className="font-mono font-bold text-white">{deviceLockedInfo.active_device_info}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">Last Login Time</span>
+                <span className="text-slate-400">
+                  {lang === 'my' ? 'နောက်ဆုံး Login ချိန်' : 'Last Login Time'}
+                </span>
                 <span className="font-mono text-slate-200 tabular-nums">
                   {formatDateTime(deviceLockedInfo.last_login_at)}
                 </span>
@@ -204,8 +306,9 @@ export default function SaasGate({ children }: { children: React.ReactNode }) {
             </div>
 
             <p className="mt-4 text-xs leading-relaxed text-slate-300">
-              ဤအကောင့်ကို အခြားစက်တွင် Login ဝင်ထားပြီးဖြစ်ပါသည်။ ယခုစက်တွင် ဝင်လိုပါက အရင်စက်မှ{' '}
-              <strong className="text-white">Logout</strong> အရင်လုပ်ပေးပါ။ စက်ပျောက်/ပျက်သွားပါက Admin ထံ ဆက်သွယ်၍{' '}
+              ဤအကောင့်ကို အရင်စက်တွင် အကောင့်ဝင်ထားပြီးဖြစ်ပါသည်။ အရင်စက်မှ{' '}
+              <strong className="text-white">အကောင့်ထွက် (Logout)</strong> လုပ်ပြီးမှသာ လက်ရှိစက်တွင်
+              ဝင်ရောက်အသုံးပြုနိုင်ပါမည်။ စက်ပျောက်/ပျက်သွားပါက Admin ထံ ဆက်သွယ်၍{' '}
               <strong className="text-white">Device Reset</strong> တောင်းနိုင်ပါသည်။
             </p>
 
@@ -219,7 +322,7 @@ export default function SaasGate({ children }: { children: React.ReactNode }) {
                 onClick={clearDeviceLocked}
                 className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-white hover:bg-slate-700"
               >
-                Close Preview
+                {lang === 'my' ? 'နားလည်ပါပြီ' : 'Close Preview'}
               </button>
             </div>
           </div>

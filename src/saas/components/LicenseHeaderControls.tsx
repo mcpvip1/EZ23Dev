@@ -5,6 +5,7 @@ import {
   RotateCcw,
   Shield,
   ShieldAlert,
+  Sparkles,
   User,
   UserCheck,
 } from 'lucide-react';
@@ -113,6 +114,7 @@ export function SandboxSwitcherBar() {
     route,
     demoSwitchPersona,
     demoSimulateDeviceB,
+    demoPreviewUpdatePrompt,
     demoResetSandbox,
   } = useSaas();
 
@@ -180,6 +182,15 @@ export function SandboxSwitcherBar() {
           >
             <ShieldAlert className="h-3 w-3" aria-hidden="true" />
             <span>Simulate Device B Login</span>
+          </button>
+          <button
+            type="button"
+            onClick={demoPreviewUpdatePrompt}
+            data-testid="sandbox-test-update-btn"
+            className="inline-flex items-center gap-1 rounded-md border border-indigo-400/40 bg-indigo-500/15 px-2 py-1 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25 transition-colors whitespace-nowrap"
+          >
+            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            <span>Test Update Prompt</span>
           </button>
           <button
             type="button"

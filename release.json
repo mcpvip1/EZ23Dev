@@ -1,0 +1,19 @@
+{
+  "versionName": "EZ2D3D Pro V1.1",
+  "version": "1.1.0",
+  "build": "Build 2a",
+  "releaseSequence": 101,
+  "releaseDate": "2026-11-30",
+  "changelogMy": [
+    "Cloudflare Pages နှင့် Offline PWA စနစ် ထည့်သွင်းပြီး အကောင့်ဝင်ပြီးသည်နှင့် အင်တာနက်မရှိလည်း 2D / 3D စာရင်းများ အပြည့်အစုံ အသုံးပြုနိုင်ပါပြီ",
+    "Software ဖွင့်လိုက်တိုင်း Version အသစ်ရှိမရှိ အလိုအလျောက် စစ်ဆေးပြီး မြန်မာလို Change Log ဖြင့် အသိပေးမည့်စနစ် ထည့်သွင်းပြီးပါပြီ",
+    "တစ်အကောင့် = တစ်စက် လုံခြုံရေးစနစ်ဖြင့် အရင်စက်မှ Logout မလုပ်ဘဲ စက်အသစ်ဝင်ပါက ချက်ချင်းတားဆီး အသိပေးစနစ် ပိုမိုတိကျစေပါပြီ",
+    "3D Dynamic Key Bar နှင့် မြန်မာဂဏန်း (၀–၉) စာရင်းသွင်းစနစ် ထည့်သွင်းပြီးပါပြီ"
+  ],
+  "changelogEn": [
+    "Added Cloudflare Pages & Offline PWA support so licensed users can work offline in both 2D and 3D after signing in.",
+    "Added automatic startup update checks with Myanmar changelog prompts.",
+    "Hardened single-device lock across login/logout and offline licensed usage.",
+    "Added 3D Dynamic Key Bar and full Myanmar numeral (0–9) support."
+  ]
+}

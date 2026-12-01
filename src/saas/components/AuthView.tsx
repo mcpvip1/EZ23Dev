@@ -13,8 +13,11 @@ import {
   Smartphone,
   User,
   UserPlus,
+  WifiOff,
   X,
 } from 'lucide-react';
+import PWAInstallButton from '../../components/PWAInstallButton';
+import { CURRENT_RELEASE, formatVersionBadge } from '../../lib/appVersion';
 import { useLang } from '../../i18n';
 import { useSaas } from '../SaasContext';
 import {
@@ -31,6 +34,7 @@ export default function AuthView() {
   const { lang, setLang } = useLang();
   const {
     isSandbox,
+    isOnline,
     trialConfig,
     supportContacts,
     deviceLockedInfo,
@@ -177,16 +181,25 @@ export default function AuthView() {
       {/* Top minimal bar */}
       <header className="border-b border-slate-800/80 bg-[#0f172a]/90 px-4 py-3 sm:px-6">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex h-8 items-center justify-center rounded-lg bg-indigo-600 px-2 text-xs font-black tracking-tight text-white">
               2D3D
             </div>
-            <span className="text-base font-extrabold tracking-tight text-white whitespace-nowrap">
-              Easy 2D3D Pro
-            </span>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-base font-extrabold tracking-tight text-white whitespace-nowrap">
+                {CURRENT_RELEASE.versionName}
+              </span>
+              <span
+                data-testid="auth-version-badge"
+                className="font-mono text-[11px] font-bold text-indigo-300 whitespace-nowrap"
+              >
+                {CURRENT_RELEASE.build}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
+            <PWAInstallButton />
             <div
               className="inline-flex h-8 items-center rounded-lg border border-slate-700 bg-slate-800 p-0.5"
               role="group"
@@ -270,7 +283,12 @@ export default function AuthView() {
                   <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
                   <div>
                     <p className="font-semibold text-white">
-                      {lang === 'my' ? 'KBZPay / WavePay / PromptPay စလစ်ဖြင့် သက်တမ်းတိုးနိုင်သည်' : 'Fast Slip-Based Activation'}
+                      {lang === 'my' ? 'အကောင့်ဝင်ပြီးပါက Online / Offline ကြိုက်သလို သုံးနိုင်သည်' : 'Works Online & Offline After Sign-In'}
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      {lang === 'my'
+                        ? 'အကောင့်အဝင်/အထွက် လိုင်စင်စစ်ချိန်တွင်သာ အင်တာနက်လိုအပ်ပြီး လိုင်စင်သက်တမ်းရှိနေသရွေ့ Offline အသုံးပြုနိုင်ပါသည်'
+                        : 'Internet is only needed when signing in or out to verify your license and device lock.'}
                     </p>
                   </div>
                 </div>
@@ -379,6 +397,25 @@ export default function AuthView() {
                   </div>
                 </div>
                 <ContactAdminButtons contacts={supportContacts} compact />
+              </div>
+            )}
+
+            {!isOnline && (
+              <div
+                data-testid="auth-offline-banner"
+                className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-3 text-xs text-amber-100"
+              >
+                <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                <div className="space-y-0.5">
+                  <p className="font-bold text-amber-200">
+                    {lang === 'my' ? 'လက်ရှိ Offline ဖြစ်နေပါသည်' : 'Currently Offline'}
+                  </p>
+                  <p className="text-amber-100/90 leading-relaxed">
+                    {lang === 'my'
+                      ? 'ပထမအကြိမ် အကောင့်ဝင်ရန်နှင့် လိုင်စင်စစ်ဆေးရန် အင်တာနက်လိုအပ်ပါသည်။ အကောင့်ဝင်ပြီးသွားပါက Offline ဖြင့် တိုက်ရိုက်အသုံးပြုနိုင်ပါမည်။'
+                      : 'Internet is required once to sign in and verify your license. After sign-in, you can use 2D and 3D offline.'}
+                  </p>
+                </div>
               </div>
             )}
 
@@ -611,7 +648,7 @@ export default function AuthView() {
                 </div>
                 <div>
                   <h2 id="device-locked-title" className="text-lg font-extrabold text-white">
-                    {lang === 'my' ? 'အခြားစက်တွင် Login ဝင်ထားပြီးဖြစ်သည်' : 'Account Locked on Another Device'}
+                    {lang === 'my' ? 'အရင်စက်တွင် အကောင့်ဝင်ထားပြီးဖြစ်သည်' : 'Account Locked on Another Device'}
                   </h2>
                   <p className="text-xs text-rose-300 font-semibold">DEVICE_LOCKED · Single-Device Protection</p>
                 </div>
@@ -628,7 +665,7 @@ export default function AuthView() {
 
             <div className="mt-4 rounded-xl border border-slate-700/80 bg-slate-900/90 p-4 space-y-2 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">{lang === 'my' ? 'လက်ရှိဝင်ထားသောစက်' : 'Active Device'}</span>
+                <span className="text-slate-400">{lang === 'my' ? 'အရင်ဝင်ထားသောစက်' : 'Active Device'}</span>
                 <span className="font-mono font-bold text-white">{deviceLockedInfo.active_device_info}</span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -641,13 +678,14 @@ export default function AuthView() {
 
             <div className="mt-4 space-y-2 text-xs leading-relaxed text-slate-300">
               <p>
-                ဤအကောင့်ကို အခြားစက်တွင် Login ဝင်ထားပြီးဖြစ်ပါသည်။ ယခုစက်တွင် ဝင်လိုပါက အရင်စက်မှ{' '}
-                <strong className="text-white">Logout</strong> အရင်လုပ်ပေးပါ။ စက်ပျောက်/ပျက်သွားပါက Admin ထံ ဆက်သွယ်၍{' '}
+                ဤအကောင့်ကို အရင်စက်တွင် အကောင့်ဝင်ထားပြီးဖြစ်ပါသည်။ အရင်စက်မှ{' '}
+                <strong className="text-white">အကောင့်ထွက် (Logout)</strong> လုပ်ပြီးမှသာ လက်ရှိစက်တွင်
+                ဝင်ရောက်အသုံးပြုနိုင်ပါမည်။ စက်ပျောက်/ပျက်သွားပါက Admin ထံ ဆက်သွယ်၍{' '}
                 <strong className="text-white">Device Reset</strong> တောင်းနိုင်ပါသည်။
               </p>
               <p className="text-slate-400">
-                This account is already active on another device. Please log out from the previous device first, or
-                contact Admin below to reset your device lock.
+                This account is already signed in on another device. Please log out from the previous device first to
+                use this device, or contact Admin below for a Device Reset.
               </p>
             </div>
 
@@ -670,6 +708,11 @@ export default function AuthView() {
           </div>
         </div>
       )}
+
+      {/* Subtle Version & Build Footer */}
+      <footer className="border-t border-slate-800/70 bg-[#0d1526] px-4 py-3 text-center text-xs text-slate-400">
+        <span className="font-mono font-semibold text-slate-300">{formatVersionBadge(CURRENT_RELEASE)}</span>
+      </footer>
     </div>
   );
 }

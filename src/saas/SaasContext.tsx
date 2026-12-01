@@ -1,5 +1,19 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CURRENT_RELEASE,
+  applyAppUpdate,
+  checkForAppUpdate,
+  type AppReleaseInfo,
+} from '../lib/appVersion';
+import { useOnlineStatus } from '../lib/pwa';
+import {
+  clearOfflineLicenseSnapshot,
+  evaluateOfflineLicenseSnapshot,
+  loadOfflineLicenseSnapshot,
+  saveOfflineLicenseSnapshot,
+  touchOfflineWatermark,
+} from './offlineLicense';
+import {
   computeRemainingMs,
   computeServerOffsetMs,
   extractErrorInfo,
@@ -52,6 +66,8 @@ export interface ActiveSessionState {
 
 interface SaasContextValue {
   isSandbox: boolean;
+  isOnline: boolean;
+  isOfflineSession: boolean;
   loading: boolean;
   session: ActiveSessionState | null;
   serverOffsetMs: number;
@@ -67,6 +83,16 @@ interface SaasContextValue {
   forcedLogoutNotice: string | null;
   clearForcedLogoutNotice: () => void;
   suspendedReason: string | null;
+  offlineLogoutBlocked: boolean;
+  clearOfflineLogoutBlocked: () => void;
+  // App version & auto-update state
+  updateRelease: AppReleaseInfo | null;
+  checkingUpdate: boolean;
+  updateCheckMessage: string | null;
+  checkForUpdates: (manual?: boolean) => Promise<void>;
+  dismissUpdatePrompt: () => void;
+  applyUpdateNow: () => Promise<void>;
+  // Auth actions
   login: (identifier: string, password: string) => Promise<{ ok: boolean; error?: string; errorCode?: string }>;
   register: (input: RegisterInput) => Promise<{ ok: boolean; error?: string; errorCode?: string }>;
   logout: () => Promise<void>;
@@ -75,6 +101,7 @@ interface SaasContextValue {
   // Sandbox helpers
   demoSwitchPersona: (username: 'admin' | 'demo_trial' | 'demo_expired' | 'nandar_2d') => Promise<void>;
   demoSimulateDeviceB: () => void;
+  demoPreviewUpdatePrompt: () => void;
   demoResetSandbox: () => void;
 }
 
@@ -93,8 +120,10 @@ function readInitialRoute(): SaasRoute {
 }
 
 export function SaasProvider({ children }: { children: React.ReactNode }) {
+  const isOnline = useOnlineStatus();
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<ActiveSessionState | null>(null);
+  const [isOfflineSession, setIsOfflineSession] = useState(false);
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [tickNow, setTickNow] = useState(() => Date.now());
   const [route, setRouteState] = useState<SaasRoute>(() => readInitialRoute());
@@ -109,8 +138,18 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
   const [deviceLockedInfo, setDeviceLockedInfo] = useState<DeviceLockedInfo | null>(null);
   const [forcedLogoutNotice, setForcedLogoutNotice] = useState<string | null>(null);
   const [suspendedReason, setSuspendedReason] = useState<string | null>(null);
+  const [offlineLogoutBlocked, setOfflineLogoutBlocked] = useState(false);
+
+  // Automatic version update checker state
+  const [updateRelease, setUpdateRelease] = useState<AppReleaseInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateCheckMessage, setUpdateCheckMessage] = useState<string | null>(null);
+  const dismissedBuildRef = useRef<string | null>(null);
+
   const sessionRef = useRef<ActiveSessionState | null>(null);
   sessionRef.current = session;
+  const serverOffsetRef = useRef<number>(0);
+  serverOffsetRef.current = serverOffsetMs;
   const lastNonProfileRouteRef = useRef<SaasRoute>('home');
 
   const setRoute = useCallback((next: SaasRoute) => {
@@ -145,7 +184,48 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
     setRoute(target && target !== 'profile' ? target : 'home');
   }, [setRoute]);
 
+  const checkForUpdates = useCallback(async (manual = false) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (manual) {
+        setUpdateCheckMessage('Offline ဖြစ်နေသောကြောင့် Update မစစ်ဆေးနိုင်ပါ။');
+      }
+      return;
+    }
+    setCheckingUpdate(true);
+    if (manual) setUpdateCheckMessage(null);
+    try {
+      const result = await checkForAppUpdate();
+      if (result.status === 'update-available') {
+        const buildKey = `${result.remote.versionName}::${result.remote.build}`;
+        if (manual || dismissedBuildRef.current !== buildKey) {
+          setUpdateRelease(result.remote);
+        }
+        if (manual) setUpdateCheckMessage(null);
+      } else if (result.status === 'up-to-date' && manual) {
+        setUpdateCheckMessage(
+          `နောက်ဆုံးဗားရှင်း (${CURRENT_RELEASE.versionName} · ${CURRENT_RELEASE.build}) ဖြစ်နေပါပြီ။`,
+        );
+      } else if (result.status === 'error' && manual) {
+        setUpdateCheckMessage('Update စစ်ဆေးမရပါ — အင်တာနက်ချိတ်ဆက်မှုကို ပြန်စစ်ပါ။');
+      }
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  const dismissUpdatePrompt = useCallback(() => {
+    if (updateRelease) {
+      dismissedBuildRef.current = `${updateRelease.versionName}::${updateRelease.build}`;
+    }
+    setUpdateRelease(null);
+  }, [updateRelease]);
+
+  const applyUpdateNow = useCallback(async () => {
+    await applyAppUpdate();
+  }, []);
+
   const refreshCommercialMeta = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     try {
       const [meta, anns] = await Promise.all([
         fetchSystemSettings(),
@@ -159,82 +239,168 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const applyVerifiedSession = useCallback(async (options?: { rethrow?: boolean }) => {
-    try {
-      const res = await verifySessionAndLicense();
-      if (!res.valid_session) {
-        if (res.code === 'ACCOUNT_SUSPENDED') {
-          setSuspendedReason(res.reason || 'Your account has been suspended by Admin.');
-          setSession(null);
-        } else if (res.code === 'FORCE_LOGGED_OUT') {
-          setForcedLogoutNotice(
-            res.message || 'Your session ended because an Admin reset your device lock or another login occurred.',
-          );
-          setSession(null);
-        } else {
-          setSession(null);
+  const hydrateFromOfflineCache = useCallback(
+    (forceHomeRoute: boolean): boolean => {
+      const deviceId = getOrCreateDeviceId();
+      const snap = loadOfflineLicenseSnapshot();
+      const evalRes = evaluateOfflineLicenseSnapshot(snap, deviceId, Date.now());
+      if (!evalRes.ok) {
+        if (evalRes.reason === 'INTEGRITY_FAILED' || evalRes.reason === 'DEVICE_MISMATCH') {
+          clearOfflineLicenseSnapshot();
         }
-        return;
+        return false;
       }
 
-      if (res.server_now) {
-        setServerOffsetMs(computeServerOffsetMs(res.server_now));
-      }
-
-      // Retrieve user id safely (prefer local session cache to avoid redundant network fetch)
-      let userId = sessionRef.current?.userId || '';
-      if (!isSupabaseConfigured) {
-        const { loadSandboxState } = await import('./sandboxStore');
-        userId = loadSandboxState().currentUserId || userId;
-      } else {
-        try {
-          const { getSupabaseClient } = await import('./supabaseClient');
-          const sb = getSupabaseClient();
-          const { data: sessionData } = (await sb?.auth.getSession()) || { data: { session: null } };
-          if (sessionData.session?.user?.id) {
-            userId = sessionData.session.user.id;
-          } else if (sb) {
-            const { data } = await sb.auth.getUser();
-            if (data.user?.id) userId = data.user.id;
-          }
-        } catch {
-          // Keep existing userId if transient network error occurs on auth lookup
-        }
-      }
-
+      setServerOffsetMs(evalRes.serverOffsetMs);
       setSuspendedReason(null);
-      setSession({
-        userId,
-        username: res.username || '',
-        fullName: res.full_name || '',
-        businessName: res.business_name || '',
-        phone: res.phone || '',
-        role: res.role || 'user',
-        licenseStatus: res.license_status || 'expired',
-        isLifetime: Boolean(res.is_lifetime),
-        licenseExpiresAt: res.license_expires_at || new Date().toISOString(),
-        hasValidLicense: Boolean(res.has_valid_license),
-        pendingPayment: res.pending_payment || null,
-        latestRejectedPayment: res.latest_rejected_payment || null,
-      });
-    } catch (err) {
-      if (options?.rethrow) {
-        throw err;
+      setSession(evalRes.session);
+      setIsOfflineSession(true);
+      if (forceHomeRoute && evalRes.hasValidLicense) {
+        setRoute('home');
       }
-      // On transient network/fetch failure during background heartbeat, watchdog, or refresh,
-      // preserve the active offline-first session and avoid unhandled promise rejections.
-      if (isTransientNetworkError(err)) {
+      return true;
+    },
+    [setRoute],
+  );
+
+  const applyVerifiedSession = useCallback(
+    async (options?: { rethrow?: boolean }) => {
+      // If browser is offline, never kick a valid cached offline session back to Login.
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (!sessionRef.current) {
+          hydrateFromOfflineCache(true);
+        } else {
+          setIsOfflineSession(true);
+        }
         return;
       }
-      // Swallow unexpected background polling errors cleanly so UI stays responsive
-    }
-  }, []);
 
-  // Boot check + ?autostart=1 support for Sandbox preview
+      try {
+        const res = await verifySessionAndLicense();
+        if (!res.valid_session) {
+          clearOfflineLicenseSnapshot();
+          setIsOfflineSession(false);
+          if (res.code === 'ACCOUNT_SUSPENDED') {
+            setSuspendedReason(res.reason || 'Your account has been suspended by Admin.');
+            setSession(null);
+          } else if (res.code === 'FORCE_LOGGED_OUT') {
+            setForcedLogoutNotice(
+              res.message || 'Your session ended because an Admin reset your device lock or another login occurred.',
+            );
+            setSession(null);
+          } else {
+            setSession(null);
+          }
+          return;
+        }
+
+        const nextOffset = res.server_now
+          ? computeServerOffsetMs(res.server_now)
+          : serverOffsetRef.current;
+        if (res.server_now) {
+          setServerOffsetMs(nextOffset);
+        }
+
+        // Retrieve user id safely (prefer local session cache to avoid redundant network fetch)
+        let userId = sessionRef.current?.userId || '';
+        if (!isSupabaseConfigured) {
+          const { loadSandboxState } = await import('./sandboxStore');
+          userId = loadSandboxState().currentUserId || userId;
+        } else {
+          try {
+            const { getSupabaseClient } = await import('./supabaseClient');
+            const sb = getSupabaseClient();
+            const { data: sessionData } = (await sb?.auth.getSession()) || { data: { session: null } };
+            if (sessionData.session?.user?.id) {
+              userId = sessionData.session.user.id;
+            } else if (sb) {
+              const { data } = await sb.auth.getUser();
+              if (data.user?.id) userId = data.user.id;
+            }
+          } catch {
+            // Keep existing userId if transient network error occurs on auth lookup
+          }
+        }
+
+        const nextSession: ActiveSessionState = {
+          userId,
+          username: res.username || '',
+          fullName: res.full_name || '',
+          businessName: res.business_name || '',
+          phone: res.phone || '',
+          role: res.role || 'user',
+          licenseStatus: res.license_status || 'expired',
+          isLifetime: Boolean(res.is_lifetime),
+          licenseExpiresAt: res.license_expires_at || new Date().toISOString(),
+          hasValidLicense: Boolean(res.has_valid_license),
+          pendingPayment: res.pending_payment || null,
+          latestRejectedPayment: res.latest_rejected_payment || null,
+        };
+
+        setSuspendedReason(null);
+        setIsOfflineSession(false);
+        setSession(nextSession);
+
+        // Persist device-bound offline license snapshot so user can open & work offline seamlessly
+        if (nextSession.userId) {
+          saveOfflineLicenseSnapshot({
+            session: {
+              userId: nextSession.userId,
+              username: nextSession.username,
+              fullName: nextSession.fullName,
+              businessName: nextSession.businessName,
+              phone: nextSession.phone,
+              role: nextSession.role,
+              licenseStatus: nextSession.licenseStatus,
+              isLifetime: nextSession.isLifetime,
+              licenseExpiresAt: nextSession.licenseExpiresAt,
+              pendingPayment: nextSession.pendingPayment,
+              latestRejectedPayment: nextSession.latestRejectedPayment,
+            },
+            deviceId: getOrCreateDeviceId(),
+            serverOffsetMs: nextOffset,
+          });
+        }
+      } catch (err) {
+        if (options?.rethrow) {
+          throw err;
+        }
+        // On transient network/fetch failure (e.g. flaky Wi-Fi / offline), preserve or hydrate verified offline license
+        if (isTransientNetworkError(err)) {
+          if (!sessionRef.current) {
+            hydrateFromOfflineCache(true);
+          } else {
+            setIsOfflineSession(true);
+          }
+          return;
+        }
+        // Swallow unexpected background polling errors cleanly so UI stays responsive
+      }
+    },
+    [hydrateFromOfflineCache],
+  );
+
+  // Boot sequence:
+  // 1. Offline + valid cached license -> immediately route to EZ2D3D Home (2D/3D selection) without network wait!
+  // 2. Online -> hydrate cached license if present, verify silently against Auth Server, and check `/version.json` for updates.
   useEffect(() => {
     let active = true;
     (async () => {
       try {
+        const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+
+        if (offlineNow) {
+          // Offline launch: immediately restore valid device-bound license and land directly on 2D/3D Home!
+          hydrateFromOfflineCache(true);
+          return;
+        }
+
+        // Online launch: check for software updates on every app open
+        void checkForUpdates(false);
+
+        // Optimistically hydrate valid cached license while verifying with Auth server
+        hydrateFromOfflineCache(false);
+
         await refreshCommercialMeta();
         if (!isSupabaseConfigured && typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search);
@@ -244,7 +410,10 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
         }
         if (active) await applyVerifiedSession();
       } catch {
-        // leave unauthenticated
+        // If online check failed unexpectedly, keep any valid offline snapshot
+        if (active && !sessionRef.current) {
+          hydrateFromOfflineCache(true);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -252,15 +421,28 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [applyVerifiedSession, refreshCommercialMeta]);
+  }, [applyVerifiedSession, checkForUpdates, hydrateFromOfflineCache, refreshCommercialMeta]);
 
-  // 1-second live countdown ticker
+  // 1-second live countdown ticker + 60-second monotonic anti-clock-rollback watermark
   useEffect(() => {
     const id = window.setInterval(() => setTickNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
+    const wm = window.setInterval(() => touchOfflineWatermark(Date.now()), 60_000);
+    return () => {
+      window.clearInterval(id);
+      window.clearInterval(wm);
+    };
   }, []);
 
-  // Realtime Watchdog on public.profiles & public.payment_requests + 5-minute heartbeat
+  // Re-check for software updates whenever connectivity returns
+  useEffect(() => {
+    if (!isOnline) {
+      if (sessionRef.current) setIsOfflineSession(true);
+      return;
+    }
+    void checkForUpdates(false);
+  }, [isOnline, checkForUpdates]);
+
+  // Realtime Watchdog on public.profiles & public.payment_requests + 5-minute heartbeat (when online)
   useEffect(() => {
     if (!session?.userId) return;
     const deviceId = getOrCreateDeviceId();
@@ -270,6 +452,7 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
       (updated) => {
         const storedToken = getStoredSessionToken();
         if (updated.license_status === 'suspended') {
+          clearOfflineLicenseSnapshot();
           setSuspendedReason(updated.suspended_reason || 'Your account has been suspended by Admin.');
           void logoutCleanly()
             .catch(() => {})
@@ -283,6 +466,7 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
               storedToken &&
               updated.active_session_token !== storedToken))
         ) {
+          clearOfflineLicenseSnapshot();
           setForcedLogoutNotice(
             'Admin has reset your device lock or forced a logout. Please sign in again.',
           );
@@ -298,6 +482,7 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
         void applyVerifiedSession();
       },
       () => {
+        clearOfflineLicenseSnapshot();
         setForcedLogoutNotice(
           'Your account has been permanently removed by Main Admin. (သင့်အကောင့်ကို Main Admin မှ အပြီးအပိုင် ဖျက်လိုက်ပါပြီ)',
         );
@@ -340,6 +525,16 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(
     async (identifier: string, password: string) => {
+      // Internet is strictly required to authenticate & verify license/device lock on the Auth Server
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return {
+          ok: false,
+          errorCode: 'OFFLINE_AUTH_REQUIRED',
+          error:
+            'အကောင့်ဝင်ရန် နှင့် လိုင်စင်စစ်ဆေးရန် အင်တာနက် ချိတ်ဆက်မှု လိုအပ်ပါသည်။ အကောင့်ဝင်ပြီးပါက Offline ဖြင့် ဆက်လက်အသုံးပြုနိုင်ပါသည်။',
+        };
+      }
+
       try {
         setDeviceLockedInfo(null);
         setForcedLogoutNotice(null);
@@ -376,6 +571,15 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
 
   const register = useCallback(
     async (input: RegisterInput) => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return {
+          ok: false,
+          errorCode: 'OFFLINE_AUTH_REQUIRED',
+          error:
+            'အကောင့်သစ်ဖွင့်ရန် နှင့် လိုင်စင်စစ်ဆေးရန် အင်တာနက် ချိတ်ဆက်မှု လိုအပ်ပါသည်။',
+        };
+      }
+
       try {
         setDeviceLockedInfo(null);
         setForcedLogoutNotice(null);
@@ -402,11 +606,19 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    // Internet is required on Logout so Auth Server cleanly releases the single-device lock!
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setOfflineLogoutBlocked(true);
+      return;
+    }
+
     try {
       await logoutCleanly();
     } catch {
-      // Ensure local logout completes even when offline
+      // Best-effort release
     } finally {
+      clearOfflineLicenseSnapshot();
+      setIsOfflineSession(false);
       setSession(null);
       setRoute('home');
     }
@@ -441,19 +653,46 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const demoPreviewUpdatePrompt = useCallback(() => {
+    if (isSupabaseConfigured) return;
+    setUpdateRelease({
+      versionName: 'EZ2D3D Pro V1.2',
+      version: '1.2.0',
+      build: 'Build 2b',
+      releaseSequence: CURRENT_RELEASE.releaseSequence + 1,
+      releaseDate: new Date().toISOString().slice(0, 10),
+      changelogMy: [
+        'Offline ဖွင့်ချိန်တွင် 2D / 3D ရွေးချယ်မျက်နှာပြင်သို့ ပိုမိုမြန်ဆန်စွာ တိုက်ရိုက်ဝင်ရောက်နိုင်အောင် အဆင့်မြှင့်တင်ထားပါသည်',
+        '3D လယ်ဂျာ ကျော်ဂဏန်း စစ်ထုတ်မှု နှင့် မြန်မာဂဏန်း (၀–၉) ထည့်သွင်းမှု ပိုမိုတိကျစေပါသည်',
+        'တစ်စက်တည်း Login လုံခြုံရေး နှင့် Admin စီမံခန့်ခွဲမှု လုပ်ဆောင်ချက်များ ပိုမိုတည်ငြိမ်စေပါသည်',
+      ],
+      changelogEn: [
+        'Faster offline startup directly into the 2D/3D Home selector.',
+        'Enhanced 3D Ledger risk filtering and Myanmar numeral input.',
+        'Improved single-device lock reliability and Admin controls.',
+      ],
+    });
+  }, []);
+
   const demoResetSandbox = useCallback(() => {
     if (isSupabaseConfigured) return;
     sandboxResetAll();
+    clearOfflineLicenseSnapshot();
+    setIsOfflineSession(false);
     setSession(null);
     setDeviceLockedInfo(null);
     setForcedLogoutNotice(null);
     setSuspendedReason(null);
+    setOfflineLogoutBlocked(false);
+    setUpdateRelease(null);
     setRoute('home');
     void refreshCommercialMeta();
   }, [refreshCommercialMeta, setRoute]);
 
   const value: SaasContextValue = {
     isSandbox: !isSupabaseConfigured,
+    isOnline,
+    isOfflineSession,
     loading,
     session,
     serverOffsetMs,
@@ -469,6 +708,14 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
     forcedLogoutNotice,
     clearForcedLogoutNotice: () => setForcedLogoutNotice(null),
     suspendedReason,
+    offlineLogoutBlocked,
+    clearOfflineLogoutBlocked: () => setOfflineLogoutBlocked(false),
+    updateRelease,
+    checkingUpdate,
+    updateCheckMessage,
+    checkForUpdates,
+    dismissUpdatePrompt,
+    applyUpdateNow,
     login,
     register,
     logout,
@@ -478,6 +725,7 @@ export function SaasProvider({ children }: { children: React.ReactNode }) {
     refreshCommercialMeta,
     demoSwitchPersona,
     demoSimulateDeviceB,
+    demoPreviewUpdatePrompt,
     demoResetSandbox,
   };
 

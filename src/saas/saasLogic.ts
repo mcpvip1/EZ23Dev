@@ -545,7 +545,14 @@ export function formatSaasErrorMessage(err: unknown, lang: 'en' | 'my', fallback
     return lang === 'my' ? 'စကားဝှက် (Password) မှားယွင်းနေပါသည်။' : 'Incorrect password.';
   }
 
-  // 7. Network / fetch failure
+  // 7. Offline login / registration guard
+  if (upperCode === 'OFFLINE_AUTH_REQUIRED') {
+    return lang === 'my'
+      ? 'အကောင့်ဝင်ရန် နှင့် လိုင်စင်စစ်ဆေးရန် အင်တာနက် ချိတ်ဆက်မှု လိုအပ်ပါသည်။ အကောင့်ဝင်ပြီးပါက Offline ဖြင့် ဆက်လက်အသုံးပြုနိုင်ပါသည်။'
+      : 'An internet connection is required to sign in and verify your license. Once signed in, you can use the app online or offline.';
+  }
+
+  // 8. Network / fetch failure
   if (isTransientNetworkError(err)) {
     return lang === 'my'
       ? 'Supabase Server နှင့် ချိတ်ဆက်မရပါ။ အင်တာနက် သို့မဟုတ် VITE_SUPABASE_URL ကို ပြန်စစ်ပါ။'

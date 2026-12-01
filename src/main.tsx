@@ -1,17 +1,26 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { LanguageProvider } from './i18n';
+import { registerSwUpdateHandler } from './lib/appVersion';
 import { SaasProvider } from './saas/SaasContext';
 import SaasGate from './saas/SaasGate';
 import './index.css';
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    // Relative URL so registration works under a subpath; a failure
-    // (e.g. inside a framed Space) must never break loading.
-    navigator.serviceWorker.register('sw.js').catch(() => undefined);
-  });
+// Register VitePWA Workbox Service Worker safely (supports offline usage on Cloudflare Pages)
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  try {
+    const updateSW = registerSW({
+      immediate: true,
+      onRegisterError() {
+        // Ignore SW registration failure inside sandboxed preview frames
+      },
+    });
+    registerSwUpdateHandler(updateSW);
+  } catch {
+    // Non-blocking fallback
+  }
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
