@@ -193,6 +193,10 @@ export const en: Record<string, string> = {
   'dialog.saveBetMsg': 'Are You Sure to Save Bet?',
   'dialog.saveCarryMsg': 'Are You Sure to Save Carry?',
   'dialog.yesSave': 'Yes, Save',
+  'dialog.clearConfirmTitle': 'Clear Entry Confirmation',
+  'dialog.clearFighterMsg': 'Clear {n} Fighter entry row(s) totaling {total}? Unsaved entries will be permanently removed.',
+  'dialog.clearCarryMsg': 'Clear {n} Carry entry row(s) totaling {total}? Unsaved entries will be permanently removed.',
+  'dialog.yesClear': 'Yes, Clear',
 
   'dialog.changeDate': 'Change Date',
   'dialog.changeDate.date': 'Date',

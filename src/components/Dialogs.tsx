@@ -315,9 +315,14 @@ export function ConfirmDialog(p: {
 }) {
   const { t } = useLang();
   const okRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    okRef.current?.focus();
-  }, []);
+    if (p.danger) {
+      cancelRef.current?.focus();
+    } else {
+      okRef.current?.focus();
+    }
+  }, [p.danger]);
   return (
     <Modal title={p.title ?? t('dialog.confirmDefaultTitle')} onClose={p.onCancel}>
       <div className="flex items-start gap-3">
@@ -331,7 +336,7 @@ export function ConfirmDialog(p: {
         <p className="pt-1 text-sm leading-relaxed font-medium text-slate-700">{p.message}</p>
       </div>
       <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-3">
-        <button type="button" onClick={p.onCancel} className="btn btn-ghost h-8 min-h-0 px-3 text-xs">
+        <button ref={cancelRef} type="button" onClick={p.onCancel} className="btn btn-ghost h-8 min-h-0 px-3 text-xs">
           {p.cancelLabel ?? t('dialog.confirmCancel')}
         </button>
         <button

@@ -39,92 +39,34 @@ export function normalizeBurmeseDigits(input: string): string {
 }
 
 /**
- * Groups a string of digits into 2-digit pairs separated by dots:
- * "1234567890" -> "12.34.56.78.90"
- * "123" -> "12.3"
+ * Splits a string of digits into 2-digit pairs separated by spaces for display/list reverse:
+ * "1234567890" -> "12 34 56 78 90"
  * "12" -> "12"
  */
-export function groupTwoDigitPairs(digits: string): string {
+export function groupTwoDigitPairs(digits: string, separator: string = ' '): string {
   const clean = digits.replace(/\D/g, '');
   if (clean.length <= 2) return clean;
   const pairs: string[] = [];
   for (let i = 0; i < clean.length; i += 2) {
     pairs.push(clean.slice(i, i + 2));
   }
-  return pairs.join('.');
+  return pairs.join(separator);
 }
 
 /**
- * Formats continuous digit typing in the နံပါတ် input into dot-separated 2-digit pairs
- * while handling Smart Backspace across auto-inserted dots and preserving pattern operators.
+ * Normalizes continuous digit typing in the နံပါတ် input without inserting dots.
+ * Typing "1234567890" stays "1234567890" (no "12.3" auto-dot) and expands as 2-digit pairs on submit.
  */
-export function formatContinuousCodeInput(nextRaw: string, prevRaw: string = ''): string {
+export function formatContinuousCodeInput(nextRaw: string, _prevRaw: string = ''): string {
   const normalized = normalizeBurmeseDigits(nextRaw);
-  const prevNorm = normalizeBurmeseDigits(prevRaw);
-
   if (normalized === '') return '';
-
-  // Smart Backspace:
-  // 1) If previous value was e.g. "12.3" and user pressed Backspace -> browser gives "12."
-  //    Cleanly remove the auto-inserted dot to leave "12".
-  if (
-    prevNorm.length === normalized.length + 1 &&
-    /\.\d$/.test(prevNorm) &&
-    normalized.endsWith('.') &&
-    prevNorm.slice(0, -1) === normalized
-  ) {
-    return normalized.slice(0, -1);
-  }
-
-  // 2) If previous value ended with an explicit dot e.g. "12." and user pressed Backspace -> "12"
-  //    Cleanly remove the dot AND preceding digit -> "1" if it was a multi-pair trailing dot,
-  //    or leave "12" if they just wanted to remove the trailing dot.
-  if (
-    prevNorm.length === normalized.length + 1 &&
-    prevNorm.endsWith('.') &&
-    prevNorm.slice(0, -1) === normalized &&
-    normalized.includes('.')
-  ) {
-    return normalized;
-  }
-
-  // Preserve explicit pattern codes that do not use dot grouping:
-  // e.g. "//", "**", "*/", "/*", "++", "--", "+-", "-+", "5/", "/5", "5+", "5*", "+/5", "-/5",
-  // "0+2", "12/34", "123+", "123++", "1234+" (when set without dots)
-  if (!normalized.includes('.')) {
-    if (
-      /^\d{3,}\+{1,2}$/.test(normalized) ||
-      /[/*\-]/.test(normalized) ||
-      /^\+/.test(normalized) ||
-      /^0\+\d$/.test(normalized) ||
-      /^\d[+*\/]$/.test(normalized) ||
-      /^\d{2}\+$/.test(normalized)
-    ) {
-      return normalized;
-    }
-  }
-
-  // Allow user or key-bar to place an explicit trailing dot after 2 digits ("12.")
-  if (/^\d{2}\.$/.test(normalized)) {
-    return normalized;
-  }
-
-  // Continuous digits (with optional existing dots and optional trailing "+")
-  if (/^[0-9.]+(\+)?$/.test(normalized)) {
-    const hasTrailingPlus = normalized.endsWith('+');
-    const digits = normalized.replace(/\D/g, '');
-    if (digits.length === 0) return normalized;
-    const grouped = groupTwoDigitPairs(digits);
-    return hasTrailingPlus ? `${grouped}+` : grouped;
-  }
-
   return normalized;
 }
 
 /**
  * Toggles or applies One-Tap Reverse All (+ အားလုံးပတ်လည်) on a 2-digit sequence.
- * E.g. "12.34.56.78.90" -> "12.34.56.78.90+"
- * If odd number of digits like "12.3", groups complete pairs or converts to "12.3+".
+ * E.g. "1234567890" -> "12 34 56 78 90+" (space-separated list reverse, zero dots)
+ * Toggling again returns "1234567890".
  */
 export function toggleReverseAllCode(code: string): string {
   const trimmed = normalizeBurmeseDigits(code.trim());
@@ -132,21 +74,22 @@ export function toggleReverseAllCode(code: string): string {
   if (trimmed.endsWith('+')) {
     const withoutPlus = trimmed.replace(/\++$/, '');
     const digits = withoutPlus.replace(/\D/g, '');
-    return digits.length >= 3 ? groupTwoDigitPairs(digits) : withoutPlus;
+    return digits.length >= 2 ? digits : withoutPlus;
   }
   const digits = trimmed.replace(/\D/g, '');
+  if (digits.length >= 4) {
+    const evenDigits = digits.length % 2 === 1 ? digits.slice(0, -1) : digits;
+    return `${groupTwoDigitPairs(evenDigits, ' ')}+`;
+  }
   if (digits.length >= 2) {
-    // If there is an incomplete trailing single digit (e.g. "12.34.5"), drop or keep complete pairs
-    const evenDigits =
-      digits.length > 2 && digits.length % 2 === 1 ? digits.slice(0, -1) : digits;
-    return `${groupTwoDigitPairs(evenDigits)}+`;
+    return `${digits.slice(0, 2)}+`;
   }
   return `${trimmed}+`;
 }
 
 /**
  * Computes the Live Green Preview Bar state for the current code and amount.
- * E.g. "✓ 12.34.56.78.90 | 5 ကွက် · 5,000 Ks"
+ * E.g. "1234567890" + "100" -> "✓ 12 34 56 78 90 | 5 ကွက် · 500 Ks"
  */
 export function computeLiveEntryPreview(code: string, amount: string): LiveEntryPreview | null {
   const cleanCode = normalizeBurmeseDigits(code.trim());
@@ -161,7 +104,6 @@ export function computeLiveEntryPreview(code: string, amount: string): LiveEntry
 
   // Total expanded numbers (ကွက်)
   const count = expanded.reduce((sum, row) => {
-    // For single row with totalCount override or standard numbers list
     return sum + row.numbers.length;
   }, 0);
   if (count === 0) return null;
@@ -170,7 +112,12 @@ export function computeLiveEntryPreview(code: string, amount: string): LiveEntry
     ? expanded.reduce((sum, row) => sum + row.rowTotal, 0)
     : null;
 
-  const displayInput = /^\d{2}\.$/.test(cleanCode) ? cleanCode.slice(0, 2) : cleanCode.toUpperCase();
+  const displayInput =
+    /^\d{4,}$/.test(cleanCode) && cleanCode.length % 2 === 0
+      ? groupTwoDigitPairs(cleanCode, ' ')
+      : /^\d{2}\.$/.test(cleanCode)
+        ? cleanCode.slice(0, 2)
+        : cleanCode.toUpperCase();
   const expandedPreviewCodes = expanded.map((r) => r.displayCode);
 
   const formattedTotal =
@@ -201,8 +148,8 @@ export function getDynamicKeyBarItems(
   const cleanCode = normalizeBurmeseDigits(code.trim());
 
   // Extract pure digits when checking digit count
-  const isPureDigitsOrDots = /^[0-9.]+(\+{1,2})?$/.test(cleanCode);
-  const rawDigits = isPureDigitsOrDots ? cleanCode.replace(/\D/g, '') : '';
+  const isPureDigitsOrSeparators = /^[0-9.\s]+(\+{1,2})?$/.test(cleanCode);
+  const rawDigits = isPureDigitsOrSeparators ? cleanCode.replace(/\D/g, '') : '';
 
   // 1. When နံပါတ် is Empty (or currently holds a standalone 2-symbol set)
   if (cleanCode === '' || ['//', '**', '*/', '/*', '++', '--', '+-', '-+'].includes(cleanCode)) {
@@ -256,7 +203,7 @@ export function getDynamicKeyBarItems(
     }));
   }
 
-  // 3. When 2 Digits are Typed (e.g. "12", "12+", "12.", "12/", or "0+k")
+  // 3. When 2 Digits are Typed (e.g. "12", "12+", "12/", or "0+k")
   const skipMatch = /^0\+([2-9])$/.exec(cleanCode);
   if (rawDigits.length === 2 || skipMatch || /^\d{2}\/$/.test(cleanCode)) {
     const dd = skipMatch ? `0${skipMatch[1]}` : rawDigits.slice(0, 2);
@@ -270,16 +217,6 @@ export function getDynamicKeyBarItems(
         nextValue: `${dd}+`,
         moveFocusTo: 'amount',
         active: cleanCode === `${dd}+`,
-      },
-      {
-        id: `d2-dot-${dd}`,
-        codeToken: `${dd}.`,
-        label: 'ဆက်ရိုက်ရန်',
-        fullLabel: `${dd}. ဆက်ရိုက်ရန်`,
-        targetField: 'code',
-        nextValue: `${dd}.`,
-        moveFocusTo: 'code',
-        active: cleanCode === `${dd}.`,
       },
       {
         id: `d2-kap-${dd}`,
@@ -310,7 +247,7 @@ export function getDynamicKeyBarItems(
     return items;
   }
 
-  // 4. When 3+ Digits are Typed (e.g. "12.3", "12.34", "12.34.56.78.90", "123+", "12/34")
+  // 4. When 3+ Digits are Typed (e.g. "123", "1234", "1234567890", "123+", "12/34")
   const slashDigits = cleanCode.includes('/') ? cleanCode.replace(/\D/g, '') : rawDigits;
   if (slashDigits.length >= 3) {
     const d3 = slashDigits.slice(0, 3);
@@ -318,7 +255,7 @@ export function getDynamicKeyBarItems(
     const kapLeft = slashDigits.slice(0, 2);
     const kapRight = slashDigits.length >= 4 ? slashDigits.slice(2, 4) : slashDigits.slice(2);
     const revAllValue = toggleReverseAllCode(cleanCode);
-    const isRevAllActive = cleanCode.includes('.') && cleanCode.endsWith('+');
+    const isRevAllActive = (cleanCode.includes(' ') || cleanCode.includes('.')) && cleanCode.endsWith('+');
 
     const items: DynamicKeyItem[] = [
       {

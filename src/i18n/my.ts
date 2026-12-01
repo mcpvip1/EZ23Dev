@@ -205,6 +205,10 @@ export const my: Record<string, string> = {
   'dialog.saveBetMsg': 'ထိုးငွေ ကို သိမ်းမှာ သေချာပါသလား?',
   'dialog.saveCarryMsg': 'ပို့ငွေ ကို သိမ်းမှာ သေချာပါသလား?',
   'dialog.yesSave': 'ဟုတ်ကဲ့၊ သိမ်းမည်',
+  'dialog.clearConfirmTitle': 'ရှင်းလင်းခြင်း အတည်ပြုရန်',
+  'dialog.clearFighterMsg': 'ဖိုက်တာ ထိုးငွေ အတန်း {n} ခု (စုစုပေါင်း {total}) ကို ရှင်းပစ်မှာ သေချာပါသလား? မသိမ်းရသေးသော ဒေတာများ ပျက်သွားပါမည်။',
+  'dialog.clearCarryMsg': 'ဒိုင် ပို့ငွေ အတန်း {n} ခု (စုစုပေါင်း {total}) ကို ရှင်းပစ်မှာ သေချာပါသလား? မသိမ်းရသေးသော ဒေတာများ ပျက်သွားပါမည်။',
+  'dialog.yesClear': 'ဟုတ်ကဲ့၊ ရှင်းမည်',
 
   'dialog.changeDate': 'ရက်စွဲ ပြောင်းရန်',
   'dialog.changeDate.date': 'ရက်စွဲ',

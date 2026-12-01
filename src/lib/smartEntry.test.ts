@@ -8,25 +8,41 @@ import {
 } from './smartEntry';
 import { expandEntryList } from '../shared-vendor/expand';
 
-describe('Continuous 2-Digit Typing & Smart Backspace', () => {
-  it('automatically groups continuous digits into 2-digit pairs separated by dots', () => {
+describe('Continuous 2-Digit Typing without Auto-Dots', () => {
+  it('keeps continuous digits intact without inserting dots (no 12.3)', () => {
     assert.equal(formatContinuousCodeInput('1', ''), '1');
     assert.equal(formatContinuousCodeInput('12', '1'), '12');
-    assert.equal(formatContinuousCodeInput('123', '12'), '12.3');
-    assert.equal(formatContinuousCodeInput('12.34', '12.3'), '12.34');
-    assert.equal(formatContinuousCodeInput('1234567890', ''), '12.34.56.78.90');
-    assert.equal(formatContinuousCodeInput('၁၂၃၄၅၆၇၈၉၀', ''), '12.34.56.78.90');
+    assert.equal(formatContinuousCodeInput('123', '12'), '123');
+    assert.equal(formatContinuousCodeInput('1234', '123'), '1234');
+    assert.equal(formatContinuousCodeInput('1234567890', ''), '1234567890');
+    assert.equal(formatContinuousCodeInput('၁၂၃၄၅၆၇၈၉၀', ''), '1234567890');
   });
 
-  it('cleanly removes auto-inserted dots on Backspace', () => {
-    // When "12.3" has "3" deleted -> browser passes "12.", smart backspace removes "." -> "12"
-    assert.equal(formatContinuousCodeInput('12.', '12.3'), '12');
-    assert.equal(formatContinuousCodeInput('12.34.', '12.34.5'), '12.34');
+  it('expands continuous even-length digits (1234567890 + 100) into individual 2-digit rows', () => {
+    const rows = expandEntryList('1234567890', '100');
+    assert.equal(rows.length, 5);
+    assert.deepEqual(
+      rows.map((r) => ({ code: r.displayCode, total: r.rowTotal })),
+      [
+        { code: '12', total: 100 },
+        { code: '34', total: 100 },
+        { code: '56', total: 100 },
+        { code: '78', total: 100 },
+        { code: '90', total: 100 },
+      ],
+    );
+    assert.equal(expandEntryList('123', '100').length, 0);
+    // Preserve 3-digit kwe (123+)
+    const kwe = expandEntryList('123+', '100');
+    assert.equal(kwe.length, 1);
+    assert.equal(kwe[0].numbers.length, 6);
+    assert.equal(kwe[0].rowTotal, 600);
   });
 
-  it('supports One-Tap Reverse All (+ အားလုံးပတ်လည်) and expands all pairs as R', () => {
-    const reversed = toggleReverseAllCode('12.34.56.78.90');
-    assert.equal(reversed, '12.34.56.78.90+');
+  it('supports One-Tap Reverse All (+ အားလုံးပတ်လည်) without dots and expands all pairs as R', () => {
+    const reversed = toggleReverseAllCode('1234567890');
+    assert.equal(reversed, '12 34 56 78 90+');
+    assert.equal(toggleReverseAllCode(reversed), '1234567890');
 
     const rows = expandEntryList(reversed, '1000');
     assert.equal(rows.length, 5);
@@ -45,16 +61,16 @@ describe('Continuous 2-Digit Typing & Smart Backspace', () => {
   });
 
   it('computes the Live Green Preview Bar with exact count and total Ks', () => {
-    const preview = computeLiveEntryPreview('12.34.56.78.90', '1000');
+    const preview = computeLiveEntryPreview('1234567890', '100');
     assert.ok(preview);
     assert.equal(preview.count, 5);
-    assert.equal(preview.totalAmount, 5000);
-    assert.equal(preview.summaryText, '✓ 12.34.56.78.90 | 5 ကွက် · 5,000 Ks');
+    assert.equal(preview.totalAmount, 500);
+    assert.equal(preview.summaryText, '✓ 12 34 56 78 90 | 5 ကွက် · 500 Ks');
 
-    const previewNoAmt = computeLiveEntryPreview('12.34.56.78.90', '');
+    const previewNoAmt = computeLiveEntryPreview('1234567890', '');
     assert.ok(previewNoAmt);
     assert.equal(previewNoAmt.count, 5);
-    assert.equal(previewNoAmt.summaryText, '✓ 12.34.56.78.90 | 5 ကွက်');
+    assert.equal(previewNoAmt.summaryText, '✓ 12 34 56 78 90 | 5 ကွက်');
   });
 });
 
@@ -91,22 +107,22 @@ describe('Context-Aware Dynamic Key Bar', () => {
     );
   });
 
-  it('shows 2-digit keys when 2 digits are typed (e.g. 12 and 05)', () => {
+  it('shows 2-digit keys without dot button when 2 digits are typed (e.g. 12 and 05)', () => {
     const items12 = getDynamicKeyBarItems('12', 'code');
     assert.deepEqual(
       items12.map((i) => i.fullLabel),
-      ['12+ ပတ်လည် (2)', '12. ဆက်ရိုက်ရန်', '12/ ထိပ်-နောက်ကပ်'],
+      ['12+ ပတ်လည် (2)', '12/ ထိပ်-နောက်ကပ်'],
     );
 
     const items05 = getDynamicKeyBarItems('05', 'code');
     assert.deepEqual(
       items05.map((i) => i.fullLabel),
-      ['05+ ပတ်လည် (2)', '05. ဆက်ရိုက်ရန်', '05/ ထိပ်-နောက်ကပ်', '0+5 အကျော် (20)'],
+      ['05+ ပတ်လည် (2)', '05/ ထိပ်-နောက်ကပ်', '0+5 အကျော် (20)'],
     );
   });
 
-  it('shows 3+ digit keys when 12.3 or 12.34 is typed', () => {
-    const items1234 = getDynamicKeyBarItems('12.34', 'code');
+  it('shows 3+ digit keys when 123 or 1234 is typed', () => {
+    const items1234 = getDynamicKeyBarItems('1234', 'code');
     assert.deepEqual(
       items1234.map((i) => i.fullLabel),
       [
@@ -120,7 +136,7 @@ describe('Context-Aware Dynamic Key Bar', () => {
   });
 
   it('does not switch to quick amount presets when ပမာဏ (Amount) is focused', () => {
-    const items = getDynamicKeyBarItems('12.34', 'amount', '1000');
+    const items = getDynamicKeyBarItems('1234', 'amount', '1000');
     assert.deepEqual(
       items.map((i) => i.fullLabel),
       [

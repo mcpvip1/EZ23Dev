@@ -2,6 +2,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { LanguageProvider } from './i18n';
+import { SaasProvider } from './saas/SaasContext';
+import SaasGate from './saas/SaasGate';
 import './index.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
@@ -15,7 +17,11 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <LanguageProvider>
-      <App />
+      <SaasProvider>
+        <SaasGate>
+          <App />
+        </SaasGate>
+      </SaasProvider>
     </LanguageProvider>
   </React.StrictMode>,
 );

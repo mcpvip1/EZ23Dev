@@ -134,6 +134,7 @@ export default function App() {
   const [toast, setToast] = useState<{ id: number; msg: string; kind: 'ok' | 'err' | 'info' } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [pendingSave, setPendingSave] = useState<'bet' | 'carry' | null>(null);
+  const [pendingClear, setPendingClear] = useState<'bet' | 'carry' | null>(null);
   const [reportNav, setReportNav] = useState<{
     tab: ReportTab;
     person?: { side: 'bet' | 'carry'; no: string };
@@ -578,24 +579,47 @@ export default function App() {
   };
 
   const handleDirectSaveChatBets = async (rows: EntryRow[], targetFighterNo: string, receiptText: string) => {
-    if (!data) return;
-    const person = data.people.find((p) => p.side === 'fighter' && p.no === targetFighterNo);
-    const com = person ? person.commission : fighterCom;
-    const rt = person ? person.rate : fighterRate;
+    if (!data || rows.length === 0) return;
+    const cleanFighterNo = targetFighterNo.trim();
+    if (!cleanFighterNo) return;
+
+    const existingPerson = data.people.find((p) => p.side === 'fighter' && p.no === cleanFighterNo);
+    const com = existingPerson ? existingPerson.commission : fighterCom;
+    const rt = existingPerson ? existingPerson.rate : fighterRate;
     const now = Date.now();
     const stamp = nowStamp();
-    const groupId = nextGroupNo(data.details, targetFighterNo, betDay, session);
+
+    // Auto-register missing fighter so Reports/Browse/Entry stay consistent
+    let createdPerson: Person | null = null;
+    if (!existingPerson) {
+      createdPerson = {
+        id: uid(),
+        side: 'fighter',
+        no: cleanFighterNo,
+        name: cleanFighterNo,
+        commission: com,
+        rate: rt,
+        updatedAt: now,
+      };
+      await dbPut('people', createdPerson);
+    }
+
+    // Use globally unique groupId and incrementing sno matching confirmSave (prevents Browse edit/delete collisions)
+    const betCodes = data.codes.filter((c) => c.side === 'bet');
+    const groupId = betCodes.reduce((m, c) => Math.max(m, c.groupId), 0) + 1;
+    let sno = betCodes.reduce((m, c) => Math.max(m, c.sno), 0);
+
     const codes: SavedCode[] = [];
     const details: DetailRow[] = [];
 
-    rows.forEach((r, idx) => {
-      const sno = idx + 1;
+    rows.forEach((r) => {
+      sno += 1;
       codes.push({
         id: uid(),
         side: 'bet',
         betDay,
         session,
-        personNo: targetFighterNo,
+        personNo: cleanFighterNo,
         displayCode: r.displayCode,
         codeNo: r.codeNo,
         amountText: r.amountText,
@@ -613,7 +637,7 @@ export default function App() {
           side: 'bet',
           betDay,
           session,
-          personNo: targetFighterNo,
+          personNo: cleanFighterNo,
           no: n.no,
           amount: n.amount,
           commission: com,
@@ -629,8 +653,17 @@ export default function App() {
     await dbPutMany('details', details);
     await copyText(receiptText);
     setLastClipboard(receiptText);
-    setData((d) => (d ? { ...d, codes: [...d.codes, ...codes], details: [...d.details, ...details] } : d));
-    showToast(`Saved ${rows.length} chat bet lines for Fighter ${targetFighterNo} & copied receipt!`, 'ok');
+    setData((d) =>
+      d
+        ? {
+            ...d,
+            people: createdPerson ? [...d.people, createdPerson] : d.people,
+            codes: [...d.codes, ...codes],
+            details: [...d.details, ...details],
+          }
+        : d,
+    );
+    showToast(`Saved ${rows.length} chat bet lines for Fighter ${cleanFighterNo} & copied receipt!`, 'ok');
   };
 
   // --- Over-limit pass-up (§6) ---
@@ -1223,7 +1256,7 @@ export default function App() {
     <div
       data-viewport-mode={viewport.mode}
       className={`flex w-full flex-col bg-[#eef2f6] text-slate-900 ${
-        viewport.lockScreenHeight ? 'h-dvh overflow-hidden' : 'min-h-dvh'
+        viewport.lockScreenHeight ? 'h-full flex-1 min-h-0 overflow-hidden' : 'min-h-dvh'
       }`}
     >
       {memMode && (
@@ -1305,8 +1338,12 @@ export default function App() {
           onDeleteCarryRow={(id) => setCarryRows((prev) => prev.filter((r) => r.id !== id))}
           onEditFighterRow={(id, c, a) => editEntryRow('bet', id, c, a)}
           onEditCarryRow={(id, c, a) => editEntryRow('carry', id, c, a)}
-          onClearFighter={() => setFighterRows([])}
-          onClearCarry={() => setCarryRows([])}
+          onClearFighter={() => {
+            if (fighterRows.length > 0) setPendingClear('bet');
+          }}
+          onClearCarry={() => {
+            if (carryRows.length > 0) setPendingClear('carry');
+          }}
           onSaveBet={() => requestSave('bet')}
           onSaveCarry={() => requestSave('carry')}
           onPassAll={() => passRows(overLimit, false, false)}
@@ -1490,6 +1527,31 @@ export default function App() {
           }}
         />
       )}
+
+      {pendingClear && (() => {
+        const rows = pendingClear === 'bet' ? fighterRows : carryRows;
+        const total = rows.reduce((sum, r) => sum + r.rowTotal, 0);
+        return (
+          <ConfirmDialog
+            title={t('dialog.clearConfirmTitle')}
+            message={t(pendingClear === 'bet' ? 'dialog.clearFighterMsg' : 'dialog.clearCarryMsg', {
+              n: rows.length,
+              total: fmt(total),
+            })}
+            confirmLabel={t('dialog.yesClear')}
+            danger
+            onCancel={() => setPendingClear(null)}
+            onConfirm={() => {
+              if (pendingClear === 'bet') {
+                setFighterRows([]);
+              } else {
+                setCarryRows([]);
+              }
+              setPendingClear(null);
+            }}
+          />
+        );
+      })()}
 
       {showChatIngest && data && (
         <ChatIngestionModal

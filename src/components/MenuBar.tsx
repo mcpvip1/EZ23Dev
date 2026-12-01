@@ -3,6 +3,8 @@ import { useLang } from '../i18n';
 import type { DeviceProfile } from '../lib/deviceDetect';
 import { Icon8 } from './Icons8';
 import type { Icon8Name } from './Icons8';
+import { LicenseHeaderControls } from '../saas/components/LicenseHeaderControls';
+import { useSaas } from '../saas/SaasContext';
 
 /**
  * Modern Institutional Top Navigation Bar for EASY 2D Pro:
@@ -57,6 +59,7 @@ export default function MenuBar(p: {
   right?: React.ReactNode;
 }) {
   const { t, lang } = useLang();
+  const { setRoute } = useSaas();
   const [open, setOpen] = useState<string | null>(null);
   const ref = useRef<HTMLElement>(null);
 
@@ -117,7 +120,7 @@ export default function MenuBar(p: {
         <button
           type="button"
           onClick={() => setOpen(isOpen ? null : id)}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13.5px] font-bold whitespace-nowrap transition-colors ${
+          className={`inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] font-bold whitespace-nowrap transition-colors ${
             isOpen
               ? 'bg-indigo-600 text-white shadow-xs'
               : 'text-slate-100 hover:bg-slate-800 hover:text-white'
@@ -172,23 +175,29 @@ export default function MenuBar(p: {
       ref={ref}
       className="no-print sticky top-0 z-30 shrink-0 border-b border-slate-800/80 bg-slate-900 text-slate-100 shadow-md"
     >
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1.5 px-2.5 py-2 sm:px-3">
-        {/* Brand Identity */}
-        <div className="flex items-center gap-2">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 sm:px-2.5">
+        {/* Brand Identity — Click to return to EZ2D3D Home */}
+        <button
+          type="button"
+          onClick={() => setRoute('home')}
+          data-testid="menubar-home-btn"
+          title={lang === 'my' ? 'EZ2D3D Home သို့ ပြန်သွားမည်' : 'Return to EZ2D3D Home'}
+          className="flex items-center gap-1.5 rounded-lg px-1 py-0.5 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+        >
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-black tracking-tight text-white shadow-sm">
             2D
           </div>
-          <span className="text-[14.5px] font-black tracking-tight text-white whitespace-nowrap">
+          <span className="text-[14px] font-black tracking-tight text-white whitespace-nowrap">
             EASY 2D
           </span>
-        </div>
+        </button>
 
         <div className="hidden h-5 w-px bg-slate-700/80 sm:block" />
 
-        {/* Left Zone: Active Date, Session Toggle & Device ID */}
-        <div className="flex items-center gap-2">
+        {/* Left Zone: Active Date & Session Toggle */}
+        <div className="flex items-center gap-1.5">
           <span
-            className="hidden text-xs font-semibold text-slate-400 xl:inline whitespace-nowrap"
+            className="hidden text-xs font-semibold text-slate-400 2xl:inline whitespace-nowrap"
             title={p.dateLabel}
           >
             {lang === 'my' ? 'လက်ရှိရက်စွဲ:' : 'Current Date:'}
@@ -196,8 +205,8 @@ export default function MenuBar(p: {
           {p.right}
         </div>
 
-        {/* Primary Dropdown Menus & Language Selector (Right-Aligned) */}
-        <nav className="ml-auto flex flex-wrap items-center gap-1 sm:gap-1.5" aria-label="Main Menu">
+        {/* Primary Dropdown Menus, Language Selector & License Controls (Right-Aligned) */}
+        <nav className="ml-auto flex flex-wrap items-center gap-1" aria-label="Main Menu">
           {menu('setup', 'menu.setup', SETUP, 'settings')}
           {menu('report', 'menu.report', REPORT, 'report')}
           {menu('system', 'menu.system', SYSTEM, 'device')}
@@ -206,17 +215,17 @@ export default function MenuBar(p: {
 
           {/* Combined English & Myanmar Language Selector */}
           <div
-            className="inline-flex h-8 items-center gap-1 overflow-hidden rounded-lg border border-slate-700 bg-slate-800/90 p-0.5"
+            className="inline-flex h-8 items-center gap-0.5 overflow-hidden rounded-lg border border-slate-700 bg-slate-800/90 p-0.5"
             role="group"
             aria-label={t('menu.system.language')}
           >
-            <span className="pl-1.5 pr-0.5 flex items-center">
-              <Icon8 name="globe" size={14} />
+            <span className="pl-1 pr-0.5 hidden lg:flex items-center">
+              <Icon8 name="globe" size={13} />
             </span>
             <button
               type="button"
               onClick={() => run('langMy')}
-              className={`inline-flex h-full items-center justify-center rounded-md px-2.5 text-[13px] font-bold transition-colors whitespace-nowrap ${
+              className={`inline-flex h-full items-center justify-center rounded-md px-2 text-[12px] font-bold transition-colors whitespace-nowrap ${
                 lang === 'my'
                   ? 'bg-indigo-600 text-white shadow-xs'
                   : 'text-slate-300 hover:text-white'
@@ -227,7 +236,7 @@ export default function MenuBar(p: {
             <button
               type="button"
               onClick={() => run('langEn')}
-              className={`inline-flex h-full items-center justify-center rounded-md px-2.5 text-[13px] font-bold transition-colors whitespace-nowrap ${
+              className={`inline-flex h-full items-center justify-center rounded-md px-2 text-[12px] font-bold transition-colors whitespace-nowrap ${
                 lang === 'en'
                   ? 'bg-indigo-600 text-white shadow-xs'
                   : 'text-slate-300 hover:text-white'
@@ -236,6 +245,11 @@ export default function MenuBar(p: {
               {t('menu.lang.en')}
             </button>
           </div>
+
+          <div className="mx-0.5 hidden h-4 w-px bg-slate-700/80 sm:block" />
+
+          {/* Live License Countdown, Upgrade, Admin-Only Dashboard & Logout */}
+          <LicenseHeaderControls />
         </nav>
       </div>
     </header>
